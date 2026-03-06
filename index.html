@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>♻️ recycle · admin dashboard</title>
+    <!-- Font Awesome 6 (free) & Google Font Inter -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <!-- Dexie.js (IndexedDB wrapper) -->
+    <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.js"></script>
+    <style>
+        /* ---------- RESET & GLOBAL VARIABLES ---------- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        /* Light theme (default) */
+        :root {
+            --bg-body: #ffffff;
+            --bg-surface: #ffffff;
+            --text-primary: #0f5132;
+            --text-secondary: #1e7b4c;
+            --border-light: #d0e6d6;
+            --shadow: 0 10px 25px -5px rgba(15, 81, 50, 0.1), 0 8px 10px -6px rgba(15, 81, 50, 0.05);
+            --card-bg: #ffffff;
+            --hover-glow: 0 0 0 2px rgba(15, 81, 50, 0.3), 0 0 20px rgba(15, 81, 50, 0.5);
+            --sidebar-bg: #f9fdfa;
+            --header-bg: #ffffff;
+            --icon-filter: none;
+        }
+
+        /* Dark theme – only white & dark green */
+        body.dark {
+            --bg-body: #0f5132;
+            --bg-surface: #1a5e3f;
+            --text-primary: #ffffff;
+            --text-secondary: #e0f0e5;
+            --border-light: #2b6e4c;
+            --shadow: 0 15px 30px -10px rgba(0, 0, 0, 0.4);
+            --card-bg: #1f6e48;
+            --hover-glow: 0 0 0 2px rgba(255, 255, 255, 0.3), 0 0 25px rgba(255, 255, 255, 0.6);
+            --sidebar-bg: #0b3d26;
+            --header-bg: #0b3d26;
+            --icon-filter: brightness(0) invert(1);
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-primary);
+            transition: background-color 0.3s ease, color 0.2s ease;
+            height: 100vh;
+            overflow: hidden;
+            font-weight: 500;
+            line-height: 1.5;
+        }
+
+        /* ---------- DASHBOARD LAYOUT (grid) ---------- */
+        .dashboard {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            height: 100vh;
+            max-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* HEADER */
+        .header {
+            background-color: var(--header-bg);
+            padding: 0.9rem 2rem;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid var(--border-light);
+            transition: all 0.2s;
+            z-index: 10;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .logo-icon {
+            font-size: 2rem;
+            color: var(--text-primary);
+            filter: var(--icon-filter);
+        }
+
+        .logo-text {
+            font-weight: 700;
+            font-size: 1.4rem;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 1.5rem;
+            align-items: center;
+        }
+
+        /* toggle buttons (both theme & lang) */
+        .toggle-btn {
+            background: transparent;
+            border: 2px solid var(--text-primary);
+            border-radius: 40px;
+            width: 3rem;
+            height: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.25s ease;
+            box-shadow: 0 2px 6px rgba(15, 81, 50, 0.2);
+            background-color: var(--card-bg);
+        }
+
+        .toggle-btn:hover {
+            transform: scale(1.08);
+            box-shadow: var(--hover-glow);
+            border-color: var(--text-secondary);
+        }
+
+        /* glowing effect on hover (soft) */
+        .toggle-btn i {
+            transition: transform 0.2s;
+        }
+
+        .toggle-btn:hover i {
+            transform: rotate(12deg);
+        }
+
+        /* main content row (sidebar + main) */
+        .content-row {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            flex-direction: row; /* will be overridden by RTL logic */
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 280px;
+            background-color: var(--sidebar-bg);
+            padding: 2rem 1rem;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+            overflow-y: auto;
+            border-right: 2px solid var(--border-light);
+            transition: background 0.2s, border 0.2s;
+        }
+
+        /* RTL handling: we change order via direction + flex properties */
+        html[dir="rtl"] .sidebar {
+            border-right: none;
+            border-left: 2px solid var(--border-light);
+        }
+
+        .sidebar-item {
+            background: transparent;
+            border: none;
+            border-radius: 20px;
+            padding: 1rem 1.5rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            text-align: left;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+            border: 1px solid transparent;
+        }
+
+        .sidebar-item i {
+            width: 28px;
+            font-size: 1.4rem;
+            color: var(--text-primary);
+            transition: transform 0.15s;
+        }
+
+        .sidebar-item:hover {
+            background-color: var(--card-bg);
+            border-color: var(--text-primary);
+            box-shadow: var(--hover-glow);
+            transform: translateX(6px);
+        }
+
+        html[dir="rtl"] .sidebar-item:hover {
+            transform: translateX(-6px);
+        }
+
+        .sidebar-item.active {
+            background-color: var(--text-primary);
+            color: white;
+            box-shadow: 0 4px 12px rgba(15, 81, 50, 0.5);
+        }
+
+        .sidebar-item.active i {
+            color: white;
+        }
+
+        /* MAIN PANEL */
+        .main-panel {
+            flex: 1;
+            background-color: var(--bg-body);
+            padding: 2rem 2.5rem;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: var(--text-primary) var(--border-light);
+        }
+
+        .main-panel::-webkit-scrollbar {
+            width: 6px;
+        }
+        .main-panel::-webkit-scrollbar-thumb {
+            background: var(--text-primary);
+            border-radius: 20px;
+        }
+
+        /* section cards */
+        .section {
+            display: none;
+            animation: fade 0.3s ease;
+        }
+
+        .section.active-section {
+            display: block;
+        }
+
+        @keyframes fade {
+            0% { opacity: 0.4; transform: translateY(6px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+        h2 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 1.8rem;
+            color: var(--text-primary);
+            border-left: 8px solid var(--text-primary);
+            padding-left: 1.2rem;
+        }
+
+        /* cards, tables, modern elements */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.8rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            border-radius: 32px;
+            padding: 1.8rem 1.2rem;
+            box-shadow: var(--shadow);
+            text-align: center;
+            border: 1px solid var(--border-light);
+            transition: all 0.2s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-6px);
+            box-shadow: var(--hover-glow);
+        }
+
+        .stat-value {
+            font-size: 3rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.2;
+        }
+
+        .stat-label {
+            font-size: 1.2rem;
+            opacity: 0.8;
+        }
+
+        /* tables */
+        .data-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0 12px;
+        }
+
+        .data-table th {
+            text-align: left;
+            padding: 1rem 0.8rem 0.5rem 0.8rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            border-bottom: 2px solid var(--text-primary);
+        }
+
+        .data-table td {
+            background: var(--card-bg);
+            padding: 1rem 0.8rem;
+            border-radius: 24px;
+            box-shadow: var(--shadow);
+            color: var(--text-primary);
+            border: 1px solid var(--border-light);
+        }
+
+        .data-table td img {
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            object-fit: cover;
+            border: 2px solid var(--text-primary);
+            background: white;
+        }
+
+        .badge {
+            background: var(--text-primary);
+            color: white;
+            padding: 0.3rem 1rem;
+            border-radius: 40px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .action-btn {
+            background: var(--card-bg);
+            border: 2px solid var(--text-primary);
+            border-radius: 40px;
+            padding: 0.6rem 1.5rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            cursor: pointer;
+            margin: 1rem 0 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .action-btn:hover {
+            background: var(--text-primary);
+            color: white;
+            box-shadow: var(--hover-glow);
+        }
+
+        .profile-card {
+            background: var(--card-bg);
+            border-radius: 40px;
+            padding: 2rem;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-light);
+            max-width: 500px;
+        }
+
+        /* RTL overrides */
+        html[dir="rtl"] .sidebar-item {
+            text-align: right;
+        }
+
+        html[dir="rtl"] .data-table th {
+            text-align: right;
+        }
+
+        html[dir="rtl"] h2 {
+            border-left: none;
+            border-right: 8px solid var(--text-primary);
+            padding-right: 1.2rem;
+            padding-left: 0;
+        }
+
+        /* responsive */
+        @media (max-width: 800px) {
+            .sidebar {
+                width: 100px;
+                padding: 1rem 0.2rem;
+            }
+            .sidebar-item span {
+                display: none;
+            }
+            .sidebar-item i {
+                font-size: 2rem;
+                width: 100%;
+            }
+            .main-panel {
+                padding: 1.5rem 1rem;
+            }
+            .stat-value {
+                font-size: 2.2rem;
+            }
+        }
+
+        @media (max-width: 500px) {
+            .header {
+                padding: 0.8rem 1rem;
+            }
+            .logo-text {
+                font-size: 1rem;
+            }
+            .toggle-btn {
+                width: 2.5rem;
+                height: 2.5rem;
+                font-size: 1.2rem;
+            }
+            .sidebar {
+                width: 70px;
+            }
+            .stat-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* additional small tweaks for iPhone SE */
+        @media (max-width: 380px) {
+            .header-actions {
+                gap: 0.6rem;
+            }
+        }
+    </style>
+</head>
+<body class="">
+    <div class="dashboard">
+        <!-- header -->
+        <header class="header">
+            <div class="logo-area">
+                <i class="fas fa-recycle logo-icon"></i>
+                <span class="logo-text">RECYCLE<span style="font-weight:400;">HUB</span></span>
+            </div>
+            <div class="header-actions">
+                <!-- language toggle -->
+                <button class="toggle-btn" id="langToggle" title="العربية / English">
+                    <i class="fas fa-globe"></i>
+                </button>
+                <!-- theme toggle -->
+                <button class="toggle-btn" id="themeToggle" title="dark/light mode">
+                    <i class="fas fa-moon"></i> <!-- moon initially since default light -->
+                </button>
+            </div>
+        </header>
+
+        <!-- main row with sidebar and content -->
+        <div class="content-row" id="contentRow">
+            <!-- sidebar with 6 sections -->
+            <aside class="sidebar" id="sidebar">
+                <button class="sidebar-item active" data-section="overview"><i class="fas fa-chart-pie"></i> <span>Platform Overview</span></button>
+                <button class="sidebar-item" data-section="users"><i class="fas fa-users"></i> <span>User Management</span></button>
+                <button class="sidebar-item" data-section="materials"><i class="fas fa-boxes"></i> <span>Material Monitoring</span></button>
+                <button class="sidebar-item" data-section="outlet"><i class="fas fa-store-alt"></i> <span>Outlet Activity</span></button>
+                <button class="sidebar-item" data-section="stats"><i class="fas fa-chart-line"></i> <span>Platform Statistics</span></button>
+                <button class="sidebar-item" data-section="profile"><i class="fas fa-user-cog"></i> <span>Admin Profile</span></button>
+            </aside>
+
+            <!-- main dynamic panel -->
+            <main class="main-panel" id="mainPanel">
+                <!-- 6 sections (hidden by default, shown via JS) -->
+                <section id="overview" class="section active-section">
+                    <h2> Platform Overview</h2>
+                    <div class="stat-grid" id="overviewStats">
+                        <!-- populated by js -->
+                    </div>
+                </section>
+
+                <section id="users" class="section">
+                    <h2> User Management</h2>
+                    <button class="action-btn" id="addUserBtn"><i class="fas fa-user-plus"></i> add dummy user</button>
+                    <table class="data-table" id="userTable">
+                        <thead><tr><th>Name</th><th>Phone</th><th>Role</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </section>
+
+                <section id="materials" class="section">
+                    <h2> Material Monitoring</h2>
+                    <button class="action-btn" id="addMaterialBtn"><i class="fas fa-plus-circle"></i> add dummy material</button>
+                    <table class="data-table" id="materialTable">
+                        <thead><tr><th>Image</th><th>Name</th><th>Type</th><th>Qty</th><th>Points</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </section>
+
+                <section id="outlet" class="section">
+                    <h2> Outlet Activity</h2>
+                    <table class="data-table" id="outletTable">
+                        <thead><tr><th>Outlet</th><th>Worker</th><th>Material</th><th>Qty</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </section>
+
+                <section id="stats" class="section">
+                    <h2> Platform Statistics</h2>
+                    <div class="stat-grid" id="detailedStats"></div>
+                    <p style="margin-top:2rem; font-style:italic;">* dynamic – updates with every change</p>
+                </section>
+
+                <section id="profile" class="section">
+                    <h2> Admin Profile</h2>
+                    <div class="profile-card" id="adminProfileCard">
+                        <!-- filled via JS -->
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ---------- DEXIE DATABASE ----------
+            const db = new Dexie('RecyclingPlatformDB');
+            db.version(1).stores({
+                users: '++id,name,phone,role',
+                materials: '++id,name,type,image,quantity,points',
+                outletActivities: '++id,outletName,worker,materialName,quantity',
+                admin: '++id,name,email,phone'
+            });
+
+            // ---------- POPULATE WITH INITIAL DATA (if empty) ----------
+            async function initData() {
+                const userCount = await db.users.count();
+                if (userCount === 0) {
+                    await db.users.bulkAdd([
+                        { name: 'Ahmed Mansour', phone: '+20 100 123 4567', role: 'seller' },
+                        { name: 'Layla Hassan', phone: '+20 122 987 6543', role: 'outlet' },
+                        { name: 'Omar Adel', phone: '+20 155 555 1212', role: 'admin' },
+                        { name: 'Nadia Kamal', phone: '+20 106 333 4444', role: 'seller' },
+                        { name: 'Recycle Center 5', phone: '+20 112 888 9999', role: 'outlet' }
+                    ]);
+                }
+                const materialCount = await db.materials.count();
+                if (materialCount === 0) {
+                    // tiny placeholder image (svg as data uri)
+                    const placeholderImg = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\' viewBox=\'0 0 40 40\'%3E%3Crect width=\'40\' height=\'40\' fill=\'%230f5132\'/%3E%3Ctext x=\'6\' y=\'28\' fill=\'%23ffffff\' font-size=\'22\'%3E♻️%3C/text%3E%3C/svg%3E';
+                    await db.materials.bulkAdd([
+                        { name: 'Aluminum Cans', type: 'Aluminum', image: placeholderImg, quantity: 540, points: 2700 },
+                        { name: 'PET Bottles', type: 'Plastic', image: placeholderImg, quantity: 1230, points: 1845 },
+                        { name: 'Cardboard', type: 'Paper', image: placeholderImg, quantity: 890, points: 1780 },
+                        { name: 'Glass Jars', type: 'Glass', image: placeholderImg, quantity: 320, points: 1600 }
+                    ]);
+                }
+                const outletCount = await db.outletActivities.count();
+                if (outletCount === 0) {
+                    await db.outletActivities.bulkAdd([
+                        { outletName: 'Green Point', worker: 'Youssef', materialName: 'Aluminum Cans', quantity: 120 },
+                        { outletName: 'Eco Station', worker: 'Mariam', materialName: 'PET Bottles', quantity: 430 },
+                        { outletName: 'Recycle Hub', worker: 'Khaled', materialName: 'Cardboard', quantity: 210 }
+                    ]);
+                }
+                const adminCount = await db.admin.count();
+                if (adminCount === 0) {
+                    await db.admin.add({ name: 'Mahmoud Samir', email: 'm.samir@recycle.eg', phone: '+20 100 000 1111' });
+                }
+            }
+
+            // ---------- RENDER FUNCTIONS (read from db) ----------
+            async function renderOverview() {
+                const users = await db.users.toArray();
+                const materials = await db.materials.toArray();
+                const outlets = (await db.users.where('role').equals('outlet').toArray()).length;
+                const totalPoints = materials.reduce((acc, m) => acc + (m.points || 0), 0);
+                document.getElementById('overviewStats').innerHTML = `
+                    <div class="stat-card"><div class="stat-value">${users.length}</div><div class="stat-label">total users</div></div>
+                    <div class="stat-card"><div class="stat-value">${materials.length}</div><div class="stat-label">material types</div></div>
+                    <div class="stat-card"><div class="stat-value">${outlets}</div><div class="stat-label">outlets</div></div>
+                    <div class="stat-card"><div class="stat-value">${totalPoints}</div><div class="stat-label">total points</div></div>
+                `;
+            }
+
+            async function renderUsers() {
+                const users = await db.users.toArray();
+                const tbody = document.querySelector('#userTable tbody');
+                tbody.innerHTML = users.map(u => `<tr><td>${u.name}</td><td>${u.phone}</td><td><span class="badge">${u.role}</span></td></tr>`).join('');
+            }
+
+            async function renderMaterials() {
+                const materials = await db.materials.toArray();
+                const tbody = document.querySelector('#materialTable tbody');
+                tbody.innerHTML = materials.map(m => `<tr>
+                    <td><img src="${m.image}" alt="material"></td>
+                    <td>${m.name}</td><td>${m.type}</td><td>${m.quantity}</td><td>${m.points}</td>
+                </tr>`).join('');
+            }
+
+            async function renderOutlet() {
+                const acts = await db.outletActivities.toArray();
+                const tbody = document.querySelector('#outletTable tbody');
+                tbody.innerHTML = acts.map(a => `<tr><td>${a.outletName}</td><td>${a.worker}</td><td>${a.materialName}</td><td>${a.quantity}</td></tr>`).join('');
+            }
+
+            async function renderStats() {
+                const materials = await db.materials.toArray();
+                const users = await db.users.toArray();
+                const totalQty = materials.reduce((acc, m) => acc + (m.quantity || 0), 0);
+                const totalPoints = materials.reduce((acc, m) => acc + (m.points || 0), 0);
+                const sellers = users.filter(u => u.role === 'seller').length;
+                const outlets = users.filter(u => u.role === 'outlet').length;
+                document.getElementById('detailedStats').innerHTML = `
+                    <div class="stat-card"><div class="stat-value">${totalQty}</div><div class="stat-label">total items</div></div>
+                    <div class="stat-card"><div class="stat-value">${totalPoints}</div><div class="stat-label">total points</div></div>
+                    <div class="stat-card"><div class="stat-value">${sellers}</div><div class="stat-label">active sellers</div></div>
+                    <div class="stat-card"><div class="stat-value">${outlets}</div><div class="stat-label">outlets</div></div>
+                `;
+            }
+
+            async function renderProfile() {
+                const admin = (await db.admin.toArray())[0] || { name: 'Admin', email: 'admin@recycle.eg', phone: '+20 100 000 0000' };
+                document.getElementById('adminProfileCard').innerHTML = `
+                    <p><i class="fas fa-user-circle" style="font-size:3rem; margin-right:1rem;"></i> <strong>${admin.name}</strong></p>
+                    <p> ${admin.email}</p>
+                    <p> ${admin.phone}</p>
+                    <p style="margin-top:1.5rem;"> role: <span class="badge">super admin</span></p>
+                `;
+            }
+
+            // combined render for all visible & needed
+            async function refreshAll() {
+                await renderOverview();
+                await renderUsers();
+                await renderMaterials();
+                await renderOutlet();
+                await renderStats();
+                await renderProfile();
+            }
+
+            // ---------- SECTION SWITCHING ----------
+            const sections = document.querySelectorAll('.section');
+            const sidebarItems = document.querySelectorAll('.sidebar-item');
+            sidebarItems.forEach(item => {
+                item.addEventListener('click', (e) => {
+                    const sectionId = item.dataset.section;
+                    // update active class
+                    sidebarItems.forEach(i => i.classList.remove('active'));
+                    item.classList.add('active');
+                    // show corresponding section
+                    sections.forEach(s => s.classList.remove('active-section'));
+                    document.getElementById(sectionId).classList.add('active-section');
+                });
+            });
+
+            // ---------- DARK / LIGHT MODE ----------
+            const themeToggle = document.getElementById('themeToggle');
+            const themeIcon = themeToggle.querySelector('i');
+            themeToggle.addEventListener('click', () => {
+                document.body.classList.toggle('dark');
+                if (document.body.classList.contains('dark')) {
+                    themeIcon.className = 'fas fa-sun';
+                } else {
+                    themeIcon.className = 'fas fa-moon';
+                }
+            });
+
+            // ---------- ARABIC / ENGLISH TOGGLE (RTL/LTR) ----------
+            const langToggle = document.getElementById('langToggle');
+            let currentLang = 'en'; // default
+            langToggle.addEventListener('click', () => {
+                if (document.documentElement.dir === 'rtl') {
+                    document.documentElement.dir = 'ltr';
+                    langToggle.innerHTML = '<i class="fas fa-globe"></i>'; // en
+                } else {
+                    document.documentElement.dir = 'rtl';
+                    langToggle.innerHTML = '<i class="fas fa-globe"></i>'; // ar (icon same)
+                }
+                // sidebar movement: handled by dir + flex (no extra needed)
+            });
+
+            // ---------- ADD DUMMY USER (DYNAMIC) ----------
+            document.getElementById('addUserBtn').addEventListener('click', async () => {
+                const newUser = { name: 'User ' + Math.floor(Math.random()*1000), phone: '0100 123 45 67', role: ['seller','outlet','admin'][Math.floor(Math.random()*3)] };
+                await db.users.add(newUser);
+                refreshAll();
+            });
+
+            document.getElementById('addMaterialBtn').addEventListener('click', async () => {
+                const placeholderImg = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\' viewBox=\'0 0 40 40\'%3E%3Crect width=\'40\' height=\'40\' fill=\'%230f5132\'/%3E%3Ctext x=\'6\' y=\'28\' fill=\'%23ffffff\' font-size=\'22\'%3E♻️%3C/text%3E%3C/svg%3E';
+                const newMat = { 
+                    name: ['Plastic Bottle','Tin Can','Newspaper'][Math.floor(Math.random()*3)], 
+                    type: 'mixed', 
+                    image: placeholderImg, 
+                    quantity: Math.floor(Math.random()*500), 
+                    points: Math.floor(Math.random()*1000) 
+                };
+                await db.materials.add(newMat);
+                refreshAll();
+            });
+
+            // ---------- INITIALISE ----------
+            initData().then(() => refreshAll());
+
+            // also refresh after any db change (simplified)
+            window.addEventListener('load', () => refreshAll());
+        })();
+    </script>
+</body>
+</html>
